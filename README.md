@@ -22,7 +22,7 @@ Unofficial ShipStation API wrapper for Node.js, providing a modern, type-safe in
 
 ## Installation
 
-Requires Node.js 22 or later.
+Requires Node.js 22.12 or later.
 
 ### Package manager
 
@@ -196,8 +196,8 @@ const shipstation = new ShipStation({
 
 The API is unchanged. What changed:
 
-- **Node.js 22 or later is required.** Rate limiting now uses [p-queue](https://www.npmjs.com/package/p-queue), which
-  is ESM-only and needs Node.js 22. CommonJS projects keep working, because Node.js 22 and later can `require()` ES
+- **Node.js 22.12 or later is required.** Rate limiting now uses [p-queue](https://www.npmjs.com/package/p-queue), which
+  is ESM-only. CommonJS projects keep working, because Node.js 22.12 and later can `require()` ES
   modules.
 - **Requests are spaced out.** Before, a client could send its whole per-minute allowance at once. Now it starts one
   request every `60_000 / requestsPerMinute` ms (300 ms for v2, 1.5 s for v1), and retries wait for a turn too. Set

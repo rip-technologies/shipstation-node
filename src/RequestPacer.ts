@@ -23,6 +23,8 @@ export class RequestPacer {
 
 	/** On abort, leaves the queue and resolves so axios cancels the request unsent. */
 	async waitForTurn(signal?: GenericAbortSignal) {
+		// Keep the process alive through a pause only while something waits on it
+		this.resumeTimer?.ref();
 		try {
 			await this.queue.add(() => {}, {
 				signal: signal instanceof AbortSignal ? signal : undefined,
@@ -30,6 +32,10 @@ export class RequestPacer {
 		} catch (error) {
 			if (!signal?.aborted) {
 				throw error;
+			}
+		} finally {
+			if (this.queue.size === 0) {
+				this.resumeTimer?.unref();
 			}
 		}
 	}
@@ -44,5 +50,8 @@ export class RequestPacer {
 		this.queue.pause();
 		clearTimeout(this.resumeTimer);
 		this.resumeTimer = setTimeout(() => this.queue.start(), ms);
+		if (this.queue.size === 0) {
+			this.resumeTimer.unref();
+		}
 	}
 }
