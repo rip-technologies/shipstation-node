@@ -13,7 +13,7 @@ Unofficial ShipStation API wrapper for Node.js, providing a modern, type-safe in
 
 - Full support for both ShipStation v1 and v2 APIs
 - Complete TypeScript support and request validation with detailed type definitions
-- Automatic rate limiting handling
+- Automatic rate limiting: evenly paced requests, retries included, and a client-wide pause on 429
 - Mock API support for testing (only available for v2 API)
 - Promise-based async/await interface
 - Customizable request configurations with automatic retries
@@ -21,6 +21,8 @@ Unofficial ShipStation API wrapper for Node.js, providing a modern, type-safe in
 ---
 
 ## Installation
+
+Requires Node.js 22.12 or later.
 
 ### Package manager
 
@@ -144,6 +146,68 @@ const rates = await shipstation.v2.rates.get(request, {
   'axios-retry': { retries: 2, retryCondition, retryDelay }
 });
 ```
+
+### Rate Limiting
+
+Each `ShipStation` instance spaces out its requests, retries included, to stay under ShipStation's limits: 200
+requests per minute for v2 and 40 for v1. Lower the rate if several processes share one API key:
+
+```ts
+const shipstation = new ShipStation({
+  credentials: {
+    /* ... */
+  },
+  rateLimit: {
+    v2: { requestsPerMinute: 150 }
+  }
+});
+```
+
+- **429s pause the client.** On a 429, or a response saying no requests are left, every request on that client waits
+  until ShipStation's rate-limit headers say to resume (30 seconds if they don't say; set `fallbackPauseMs` to change
+  it). A retried 429 goes out when the pause ends, without adding `retryDelay` on top.
+- **Limits are per instance.** Share one `ShipStation` instance across your app so all calls share one limit.
+- **Waiting can be bounded.** Pass a signal, such as `{ signal: AbortSignal.timeout(30_000) }`, to give up on a call
+  that waits too long.
+
+### Per-attempt Hook
+
+`onAttempt` is called after every HTTP attempt, whether it succeeded or failed. It is useful for logging and metrics.
+
+```ts
+const shipstation = new ShipStation({
+  credentials: {
+    /* ... */
+  },
+  onAttempt: ({ api, method, url, status, errorCode, retryCount, delayMs, durationMs, pauseMs, requestId }) => {
+    logger.info('shipstation attempt', { api, method, url, status, errorCode, retryCount, delayMs, durationMs, pauseMs, requestId });
+  }
+});
+```
+
+- `delayMs` is how long the attempt waited for its turn.
+- `pauseMs` is set when the attempt paused the client: on a 429, or when the response said no requests were left.
+- `requestId` comes from the `request_id` field of v2 error bodies. ShipStation does not document a request ID header.
+- Errors thrown by the hook are ignored.
+
+---
+
+## Migrating from 2.x to 3.0
+
+The API is unchanged. What changed:
+
+- **Node.js 22.12 or later is required.** Rate limiting now uses [p-queue](https://www.npmjs.com/package/p-queue), which
+  is ESM-only. CommonJS projects keep working, because Node.js 22.12 and later can `require()` ES
+  modules.
+- **Requests are spaced out.** Before, a client could send its whole per-minute allowance at once. Now it starts one
+  request every `60_000 / requestsPerMinute` ms (300 ms for v2, 1.5 s for v1), and retries wait for a turn too. Set
+  `rateLimit` if you need a different rate.
+- **A 429 pauses the whole client.** All requests on the client wait until 1 second past `Retry-After`. A response
+  with `X-Rate-Limit-Remaining: 0` pauses it too, until `X-Rate-Limit-Reset` has passed.
+- **`retryDelay` no longer applies to retries of a 429.** The retry goes out when the pause ends. Other retries are
+  unchanged.
+
+See [Rate Limiting](#rate-limiting) for details.
 
 ---
 
