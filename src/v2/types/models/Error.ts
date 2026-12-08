@@ -1,3 +1,5 @@
+import type { RatesInformation } from "../resources";
+
 export type ShipStationAPIErrorSource =
 	| "carrier"
 	| "order_source"
@@ -88,12 +90,62 @@ export interface ErrorResponse {
 	errors: Array<ShipStationAPIError>;
 }
 
+export interface ShipStationErrorOptions extends ErrorOptions {
+	/** HTTP status of the response that carried the error body */
+	status?: number;
+}
+
 export class ShipStationError extends Error {
 	override readonly name = "ShipStationError";
 	readonly data: ErrorResponse;
+	/** HTTP status of the failed response, when the error came from one */
+	readonly status: number | undefined;
 
-	constructor(data: ErrorResponse) {
-		super(data.errors[0].message);
+	constructor(
+		data: ErrorResponse,
+		{ status, ...options }: ShipStationErrorOptions = {},
+	) {
+		super(data.errors[0].message, options);
 		this.data = data;
+		this.status = status;
+	}
+}
+
+/**
+ * `rates.get` returns a failed rate response instead of throwing it, because callers may still use its rates or errors.
+ * Build this from a response the caller treats as failed, typically as an Error `cause`. Error trackers such as PostHog
+ * keep only the message, so the diagnostics are in it.
+ */
+export class ShipStationRatesError extends Error {
+	override readonly name = "ShipStationRatesError";
+	readonly rateResponse: RatesInformation;
+
+	constructor(rateResponse: RatesInformation) {
+		super(
+			JSON.stringify({
+				errors: (rateResponse.errors ?? []).map(
+					({ error_source, error_type, error_code, message, field_name }) => ({
+						error_source,
+						error_type,
+						error_code,
+						message,
+						field_name,
+					}),
+				),
+				invalid_rates: (rateResponse.invalid_rates ?? []).map(
+					({ carrier_code, service_code, error_messages }) => ({
+						carrier_code,
+						service_code,
+						error_messages,
+					}),
+				),
+				rate_request_id: rateResponse.rate_request_id,
+				rates: (rateResponse.rates ?? []).map(
+					({ carrier_code, service_code }) => ({ carrier_code, service_code }),
+				),
+				status: rateResponse.status,
+			}),
+		);
+		this.rateResponse = rateResponse;
 	}
 }

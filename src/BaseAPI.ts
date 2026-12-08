@@ -97,12 +97,16 @@ export default abstract class BaseAPI {
 			return response.data;
 		} catch (error) {
 			// Keep the axios error for anything else so its status survives
-			const data = (error as AxiosError).response?.data;
-			if (!isErrorResponse(data)) {
+			const response = (error as AxiosError).response;
+			if (!isErrorResponse(response?.data)) {
 				throw error;
 			}
 
-			throw new ShipStationError(data);
+			// The axios error stays as the cause for its request config and retry state
+			throw new ShipStationError(response.data, {
+				cause: error,
+				status: response.status,
+			});
 		}
 	};
 }
