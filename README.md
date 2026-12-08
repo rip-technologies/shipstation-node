@@ -149,10 +149,8 @@ const rates = await shipstation.v2.rates.get(request, {
 
 ### Rate Limiting
 
-Each `ShipStation` instance paces its own requests per API version. It starts at most one request every
-`60_000 / requestsPerMinute` ms, in the order the calls were made. Every attempt waits for a turn, and that includes
-retries. The defaults match ShipStation's limits: 200 requests per minute for v2 and 40 for v1. Set a lower rate when
-several processes share one API key.
+Each `ShipStation` instance spaces out its requests, retries included, to stay under ShipStation's limits: 200
+requests per minute for v2 and 40 for v1. Lower the rate if several processes share one API key:
 
 ```ts
 const shipstation = new ShipStation({
@@ -165,33 +163,12 @@ const shipstation = new ShipStation({
 });
 ```
 
-A 429 pauses the whole client. Requests that are already waiting and requests made later all wait until the
-`Retry-After` time has passed. If a 429 has no `Retry-After`, the client uses `X-Rate-Limit-Reset` instead. If neither
-header is there, it pauses for `fallbackPauseMs`, which defaults to 30 seconds.
-
-The client also pauses before a 429 happens. When a response has `X-Rate-Limit-Remaining: 0`, it waits until
-`X-Rate-Limit-Reset` has passed, as ShipStation's v1 docs ask. These headers count requests from every process using
-the key, so they catch limits that pacing one client can't see. v1 sends them on every response; v2 doesn't document
-them, so for v2 they are used only if present.
-
-Pauses taken from a header last 1 second longer than the header says, because the headers count in whole seconds.
-They are also capped at 60 seconds, since ShipStation's limits are per minute. If the limit still holds after that,
-the next 429 pauses the client again.
-
-Whether a 429 is retried is still up to your retry policy (`retryConfig` or a per-call `'axios-retry'`). If it is,
-the retry goes out as soon as the pause ends, and `retryDelay` is not added on top of the pause. All other retries
-still wait for `retryDelay`. Because the pause counts as waiting for a turn, it does not use up the request's `timeout`.
-
-Pacing is per instance. To share one limit across your app, share one `ShipStation` instance.
-
-To limit how long one call may wait for its turn, give it a signal. A call that is aborted while waiting leaves the
-queue without being sent, and rejects like any canceled axios request:
-
-```ts
-const rates = await shipstation.v2.rates.get(request, { signal: AbortSignal.timeout(30_000) });
-```
-
-Note that the signal also covers the request itself once it is sent.
+- **429s pause the client.** On a 429, or a response saying no requests are left, every request on that client waits
+  until ShipStation's rate-limit headers say to resume (30 seconds if they don't say; set `fallbackPauseMs` to change
+  it). A retried 429 goes out when the pause ends, without adding `retryDelay` on top.
+- **Limits are per instance.** Share one `ShipStation` instance across your app so all calls share one limit.
+- **Waiting can be bounded.** Pass a signal, such as `{ signal: AbortSignal.timeout(30_000) }`, to give up on a call
+  that waits too long.
 
 ### Per-attempt Hook
 
