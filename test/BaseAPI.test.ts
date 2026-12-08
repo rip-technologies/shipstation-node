@@ -7,6 +7,7 @@ import {
 	type PurchaseLabelOptions,
 	ShipStation,
 	type ShipStationCallOptions,
+	ShipStationError,
 } from "../src";
 
 const credentials = {
@@ -18,6 +19,8 @@ const retryConfig: IAxiosRetryConfig = {
 	retryCondition: (error) => error.code === "ECONNABORTED",
 	retryDelay: () => 0,
 };
+const rateRequest = {} as GetRatesOptions;
+const labelRequest = {} as PurchaseLabelOptions;
 const originalAdapter = axios.defaults.adapter;
 
 const respond =
@@ -48,6 +51,35 @@ const rejectGatewayTimeout: AxiosAdapter = (config) =>
 				headers: {},
 				status: 504,
 				statusText: "Gateway Timeout",
+			},
+		),
+	);
+
+const errorResponse = {
+	errors: [
+		{
+			error_code: "unspecified",
+			error_source: "shipengine",
+			error_type: "system",
+			message: "An unexpected error occurred.",
+		},
+	],
+	request_id: "aa3d8e8e-462b-4476-9618-72db7f7b7009",
+};
+
+const rejectWithErrorBody: AxiosAdapter = (config) =>
+	Promise.reject(
+		new AxiosError(
+			"Request failed with status code 500",
+			AxiosError.ERR_BAD_RESPONSE,
+			config,
+			undefined,
+			{
+				config,
+				data: errorResponse,
+				headers: {},
+				status: 500,
+				statusText: "Internal Server Error",
 			},
 		),
 	);
@@ -134,9 +166,6 @@ describe("SDK HTTP transport", () => {
 });
 
 describe("per-call options", () => {
-	const rateRequest = {} as GetRatesOptions;
-	const labelRequest = {} as PurchaseLabelOptions;
-
 	it("applies a per-call timeout and keeps the client's requestConfig otherwise", async () => {
 		const adapter = mock(respond({}));
 		const client = new ShipStation({
@@ -308,5 +337,34 @@ describe("per-call options", () => {
 		await client.v2.tags.get({ headers: { "API-Key": "other-key" } });
 
 		expect(adapter.mock.calls[0]?.[0].headers["API-Key"]).toBe("other-key");
+	});
+});
+
+describe("error responses", () => {
+	it("keeps the HTTP status and the axios error on a ShipStation error", async () => {
+		const adapter = mock(rejectWithErrorBody);
+		const client = new ShipStation({ credentials, requestConfig: { adapter } });
+
+		const error = await client.v2.rates
+			.get(rateRequest, {
+				"axios-retry": {
+					retries: 2,
+					retryCondition: (retryError) => retryError.response?.status === 500,
+					retryDelay: () => 0,
+				},
+			})
+			.catch((reason: unknown) => reason);
+
+		expect(error).toBeInstanceOf(ShipStationError);
+		expect(error).toMatchObject({
+			data: errorResponse,
+			message: "An unexpected error occurred.",
+			status: 500,
+		});
+		// The cause keeps axios-retry's state, so callers can tell how often it was sent
+		expect(error instanceof ShipStationError && error.cause).toMatchObject({
+			config: { "axios-retry": { retryCount: 2 } },
+		});
+		expect(adapter).toHaveBeenCalledTimes(3);
 	});
 });
