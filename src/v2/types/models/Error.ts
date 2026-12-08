@@ -90,13 +90,24 @@ export interface ErrorResponse {
 	errors: Array<ShipStationAPIError>;
 }
 
+export interface ShipStationErrorOptions extends ErrorOptions {
+	/** HTTP status of the response that carried the error body */
+	status?: number;
+}
+
 export class ShipStationError extends Error {
 	override readonly name = "ShipStationError";
 	readonly data: ErrorResponse;
+	/** HTTP status of the failed response, when the error came from one */
+	readonly status: number | undefined;
 
-	constructor(data: ErrorResponse) {
-		super(data.errors[0].message);
+	constructor(
+		data: ErrorResponse,
+		{ status, ...options }: ShipStationErrorOptions = {},
+	) {
+		super(data.errors[0].message, options);
 		this.data = data;
+		this.status = status;
 	}
 }
 
