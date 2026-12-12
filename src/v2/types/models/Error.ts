@@ -67,15 +67,17 @@ export interface ShipStationAPIError {
 	error_type: ShipStationAPIErrorType;
 	/** The error code specified for the failed API call */
 	error_code: ShipStationAPIErrorCode;
+	/** A more specific reason for the error, such as "invalid_postal_code" for an invalid address. */
+	detail_code?: string;
 	/**
 	 * An error message associated with the failed API call
 	 *
 	 * @example "Body of request cannot be null"
 	 */
 	message: string;
-	/** The name of the field that caused the error (only present for validation errors) */
+	/** The name of the field that caused the error */
 	field_name?: string;
-	/** The invalid value that was provided for the field (only present for validation errors) */
+	/** The invalid value that was provided for the field */
 	field_value?: string;
 }
 
@@ -123,15 +125,14 @@ export class ShipStationRatesError extends Error {
 	constructor(rateResponse: RatesInformation) {
 		super(
 			JSON.stringify({
-				errors: (rateResponse.errors ?? []).map(
-					({ error_source, error_type, error_code, message, field_name }) => ({
-						error_source,
-						error_type,
-						error_code,
-						message,
-						field_name,
-					}),
-				),
+				errors: (rateResponse.errors ?? []).map((error) => ({
+					error_source: error.error_source,
+					error_type: error.error_type,
+					error_code: error.error_code,
+					detail_code: error.detail_code,
+					message: error.message,
+					field_name: error.field_name,
+				})),
 				invalid_rates: (rateResponse.invalid_rates ?? []).map(
 					({ carrier_code, service_code, error_messages }) => ({
 						carrier_code,

@@ -1,10 +1,23 @@
 import { expect, it } from "bun:test";
 
-import { type RatesInformation, ShipStationRatesError } from "../src";
+import {
+	type RatesInformation,
+	type ShipStationAPIError,
+	ShipStationRatesError,
+} from "../src";
 
 it("keeps the rate response and puts its diagnostics in the message", () => {
+	const postalError: ShipStationAPIError = {
+		detail_code: "invalid_postal_code",
+		error_code: "invalid_address",
+		error_source: "shipengine",
+		error_type: "business_rules",
+		field_name: "ship_to",
+		message: "Invalid postal_code.",
+	};
 	const rateResponse = {
 		errors: [
+			postalError,
 			{
 				error_code: "invalid_field_value",
 				error_source: "carrier",
@@ -31,6 +44,7 @@ it("keeps the rate response and puts its diagnostics in the message", () => {
 	expect(error.rateResponse).toBe(rateResponse);
 	expect(JSON.parse(error.message)).toEqual({
 		errors: [
+			postalError,
 			{
 				error_code: "invalid_field_value",
 				error_source: "carrier",
