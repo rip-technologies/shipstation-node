@@ -111,7 +111,7 @@ export interface Label
 	 * @example "se-123456"
 	 */
 	shipment_id: string;
-	ship_to?: ShippingAddress;
+	ship_to: ShippingAddress;
 	/**
 	 * An [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601) string that represents a date, but not a specific time. The
 	 * value may contain a time component, but it will be set to `00:00:00` UTC by ShipStation.
