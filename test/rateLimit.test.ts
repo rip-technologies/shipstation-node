@@ -63,8 +63,12 @@ const tooManyRequests = (retryAfterSeconds?: number): Reply => ({
 			: { "Retry-After": String(retryAfterSeconds) },
 });
 
-// setImmediate is not faked, so waiting for it drains every pending promise callback
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+// Drains pending promise callbacks without waiting on the real event loop, whose stalls hung these tests in CI
+const settle = async () => {
+	for (let turn = 0; turn < 100; turn++) {
+		await Promise.resolve();
+	}
+};
 
 const advance = async (ms: number, step = 50) => {
 	await settle();
